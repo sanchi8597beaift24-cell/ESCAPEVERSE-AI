@@ -118,7 +118,7 @@ function LandingPage() {
         <div className="mx-auto flex max-w-7xl flex-col justify-between gap-5 px-6 py-9 sm:flex-row sm:items-center lg:px-10">
           <div>
             <h3 className="font-bold tracking-[0.15em]">ENIGMAQUEST AI</h3>
-            <p className="mt-2 text-xs text-[#85837a]">The Intelligent AI-Powered Escape Room Experience.</p>
+            <p className="mt-2 text-xs text-[#85837a]">A thoughtful escape-room experience for curious minds.</p>
           </div>
           <p className="text-xs text-[#85837a]">© 2026 EnigmaQuestAI. All rights reserved.</p>
         </div>

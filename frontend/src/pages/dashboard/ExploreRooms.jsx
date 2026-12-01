@@ -143,7 +143,7 @@ function ExploreRooms() {
           </p>
           <div className="flex items-center gap-2 text-xs text-[#a28756]">
             <Sparkles size={15} />
-            AI-powered adventures
+            Puzzle adventures
           </div>
         </div>
 

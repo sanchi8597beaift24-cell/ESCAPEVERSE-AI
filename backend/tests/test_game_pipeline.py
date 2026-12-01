@@ -1,4 +1,5 @@
 import unittest
+import re
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
@@ -6,6 +7,8 @@ from bson import ObjectId
 import httpx
 
 import main
+from services.answer_checker import deterministic_answer, numeric_value
+from services import puzzle_generator
 from services.puzzle_generator import generate_puzzles
 
 
@@ -21,6 +24,32 @@ def generated_sequence(index):
 
 
 class GamePersistenceAndRetrievalTests(unittest.IsolatedAsyncioTestCase):
+    async def test_builtin_puzzle_source_is_saved_and_returned(self):
+        user = {"_id": ObjectId()}
+        game_id = ObjectId()
+        archive_id = ObjectId()
+        stored_game = {}
+
+        async def save_game(record):
+            stored_game.update(record)
+            stored_game["_id"] = game_id
+            return SimpleNamespace(inserted_id=game_id)
+
+        async def builtin_generation(theme, difficulty, count):
+            with patch.object(puzzle_generator, "AI_PROVIDER", "builtin"):
+                return await generate_puzzles(theme, difficulty, count)
+
+        with patch.object(main, "generate_puzzles", new=AsyncMock(side_effect=builtin_generation)), \
+             patch.object(main.puzzle_collection, "insert_one", new=AsyncMock(return_value=SimpleNamespace(inserted_id=archive_id))), \
+             patch.object(main.game_collection, "insert_one", new=AsyncMock(side_effect=save_game)):
+            response = await main.create_game(
+                main.GameRequest(theme="Haunted Laboratory", difficulty="Easy", count=5), user=user
+            )
+
+        self.assertEqual(response["generation_source"], "builtin")
+        self.assertEqual(stored_game["generation_source"], "builtin")
+        self.assertEqual(len(response["puzzles"]), 5)
+
     async def test_game_saves_canonical_answer_and_checker_retrieves_it(self):
         user = {"_id": ObjectId()}
         game_id = ObjectId()
@@ -122,6 +151,34 @@ class GamePersistenceAndRetrievalTests(unittest.IsolatedAsyncioTestCase):
 
 
 class ReplacementCountTests(unittest.IsolatedAsyncioTestCase):
+    async def test_builtin_production_mode_returns_exact_count_without_ai_calls(self):
+        for difficulty in ("Easy", "Medium", "Hard"):
+            for requested in (5, 10, 15, 20):
+                with self.subTest(difficulty=difficulty, count=requested), \
+                     patch.object(puzzle_generator, "AI_PROVIDER", "builtin"), \
+                     patch("services.puzzle_generator.generate_ai_batch", new=AsyncMock(side_effect=AssertionError("AI must not be called"))), \
+                     patch("services.puzzle_generator.verify_puzzle_batch", new=AsyncMock(side_effect=AssertionError("AI review must not be called"))):
+                    puzzles = await generate_puzzles("Haunted Laboratory", difficulty, requested)
+                self.assertEqual(len(puzzles), requested)
+                self.assertEqual(len({item["question"] for item in puzzles}), requested)
+                self.assertTrue(all(item["generation_source"] == "builtin" for item in puzzles))
+                for index, item in enumerate(puzzles, start=1):
+                    validated = puzzle_generator.validate_puzzle(item, index)
+                    self.assertEqual(validated["answer"], item["answer"])
+                    question = item["question"]
+                    if "sum of" in question:
+                        expected = deterministic_answer(question)
+                    elif "per day" in question:
+                        daily = puzzle_generator.ARITHMETIC_RATE.search(question)
+                        days = puzzle_generator.ARITHMETIC_DAYS.search(question)
+                        expected = int(daily.group(1)) * int(days.group(1))
+                    elif "sequence counter" in question:
+                        expected = puzzle_generator._sequence_answer(question)[0]
+                    else:
+                        rows = re.search(r"(\d+) rows contain (\d+)", question)
+                        expected = int(rows.group(1)) * int(rows.group(2))
+                    self.assertEqual(numeric_value(item["answer"]), expected, question)
+
     async def test_rejected_candidates_are_replaced_and_exact_count_is_preserved(self):
         for requested in (5, 10, 15, 20):
             with self.subTest(count=requested):

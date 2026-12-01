@@ -82,7 +82,7 @@ function NewGame() {
       })
 
       if (!gameData?.puzzles || gameData.puzzles.length !== count || gameData.total_puzzles !== count) {
-        throw new Error(`The AI returned ${gameData?.puzzles?.length || 0} of ${count} puzzles. No game was started; please retry.`)
+        throw new Error(`The puzzle service returned ${gameData?.puzzles?.length || 0} of ${count} puzzles. No game was started; please retry.`)
       }
       sessionStorage.removeItem('active_game_progress')
       sessionStorage.removeItem('active_game_seconds_left')
@@ -115,7 +115,7 @@ function NewGame() {
       <h1 className="mt-3 font-serif text-4xl">Start a New Game</h1>
 
       <p className="mt-3 text-sm text-[#85837a]">
-        Choose your escape room and customize your AI-powered challenge.
+        Choose your escape room and customize your puzzle challenge.
       </p>
 
       <div className="mt-8 max-w-3xl rounded-2xl border border-[#e9e5dc] bg-white p-7 sm:p-10">
@@ -208,7 +208,7 @@ function NewGame() {
         <div className="mt-8 rounded-xl bg-[#faf9f6] p-5">
           <div className="flex items-center gap-2 text-sm font-semibold">
             <Sparkles size={17} className="text-[#a28756]" />
-            Your AI game setup
+            Your game setup
           </div>
 
           <div className="mt-4 space-y-3 text-sm text-[#77766d]">
@@ -243,13 +243,13 @@ function NewGame() {
             </>
           ) : (
             <>
-              Generate AI Game <ArrowRight size={17} />
+              Start Game <ArrowRight size={17} />
             </>
           )}
         </button>
 
         <p className="mt-3 text-center text-xs text-[#85837a]">
-          Powered by {import.meta.env.VITE_AI_MODEL_LABEL || 'Llama 3.2'} · incomplete puzzle sets are rejected
+          Puzzle source is shown in the game · incomplete puzzle sets are rejected
         </p>
 
       </div>

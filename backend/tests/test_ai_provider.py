@@ -7,6 +7,15 @@ from services import ai_provider, puzzle_generator
 
 
 class AIProviderTests(unittest.IsolatedAsyncioTestCase):
+    async def test_builtin_provider_health_is_ready_without_ollama_or_hosted_credentials(self):
+        with patch.object(ai_provider, "AI_PROVIDER", "builtin"), \
+             patch.object(ai_provider, "MODEL_NAME", "built-in puzzle set"), \
+             patch.object(ai_provider._ollama, "list", new=AsyncMock(side_effect=AssertionError("Ollama must not be probed"))):
+            self.assertTrue(ai_provider.provider_configuration()["configured"])
+            health = await ai_provider.provider_health()
+        self.assertEqual(health["status"], "ready")
+        self.assertEqual(health["configured_model"], "built-in puzzle set")
+
     async def test_ollama_remains_the_default_provider_adapter(self):
         expected = SimpleNamespace(message=SimpleNamespace(content='{"puzzles":[]}'))
         with patch.object(ai_provider, "AI_PROVIDER", "ollama"), \

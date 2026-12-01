@@ -8,14 +8,18 @@ import httpx
 import ollama
 
 AI_PROVIDER = os.getenv("AI_PROVIDER", "ollama").strip().lower()
-if AI_PROVIDER not in {"ollama", "cloudflare"}:
-    raise RuntimeError("AI_PROVIDER must be either 'ollama' or 'cloudflare'.")
+if AI_PROVIDER not in {"ollama", "cloudflare", "builtin"}:
+    raise RuntimeError("AI_PROVIDER must be 'ollama', 'cloudflare', or 'builtin'.")
 
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "llama3.2:3b")
 CLOUDFLARE_MODEL = os.getenv(
     "CLOUDFLARE_AI_MODEL", "@cf/meta/llama-3.1-8b-instruct-fast"
 )
-MODEL_NAME = OLLAMA_MODEL if AI_PROVIDER == "ollama" else CLOUDFLARE_MODEL
+MODEL_NAME = (
+    OLLAMA_MODEL if AI_PROVIDER == "ollama"
+    else "built-in puzzle set" if AI_PROVIDER == "builtin"
+    else CLOUDFLARE_MODEL
+)
 AI_TIMEOUT_SECONDS = float(
     os.getenv("AI_TIMEOUT_SECONDS", os.getenv("OLLAMA_TIMEOUT_SECONDS", "120"))
 )
@@ -36,6 +40,12 @@ _ollama = ollama.AsyncClient(
 
 def provider_configuration():
     """Return non-secret configuration status for diagnostics and health output."""
+    if AI_PROVIDER == "builtin":
+        return {
+            "provider": AI_PROVIDER,
+            "model": MODEL_NAME,
+            "configured": True,
+        }
     if AI_PROVIDER == "ollama":
         return {
             "provider": AI_PROVIDER,
@@ -61,6 +71,8 @@ async def chat_completion(*, messages, format=None, options=None, keep_alive=Non
     deterministic Python validation remains responsible for the schema details.
     """
     options = options or {}
+    if AI_PROVIDER == "builtin":
+        raise RuntimeError("Built-in puzzle mode does not make AI provider requests.")
     if AI_PROVIDER == "ollama":
         return await _ollama.chat(
             model=MODEL_NAME,
@@ -145,6 +157,12 @@ async def chat_completion(*, messages, format=None, options=None, keep_alive=Non
 async def provider_health():
     """Probe local Ollama; report hosted-provider configuration without spending quota."""
     configuration = provider_configuration()
+    if AI_PROVIDER == "builtin":
+        return {
+            "status": "ready",
+            "models": [],
+            "configured_model": MODEL_NAME,
+        }
     if AI_PROVIDER == "cloudflare":
         return {
             "status": "configured" if configuration["configured"] else "misconfigured",

@@ -8,6 +8,7 @@ import time
 from database import puzzle_collection
 from services.answer_checker import SIMPLE_SUM, deterministic_answer, numeric_value
 from services.ai_provider import AI_PROVIDER, AI_TIMEOUT_SECONDS, MODEL_NAME, chat_completion
+from services.builtin_puzzle_bank import build_builtin_puzzles
 from services.puzzle_uniqueness import filter_duplicate_puzzles
 from services.puzzle_validator import verify_puzzle_batch
 
@@ -319,6 +320,23 @@ async def generate_puzzles(theme: str, difficulty: str, count: int):
     if count not in (5, 10, 15, 20):
         raise ValueError("Puzzle count must be 5, 10, 15 or 20.")
 
+    if AI_PROVIDER == "builtin":
+        puzzles = build_builtin_puzzles(theme, difficulty, count)
+        validated = []
+        for index, candidate in enumerate(puzzles, start=1):
+            validated.append(validate_puzzle(candidate, index))
+        if len(validated) != count:
+            raise RuntimeError("The built-in puzzle set did not meet the requested count.")
+        for puzzle in validated:
+            puzzle["theme"] = theme
+            puzzle["difficulty"] = difficulty
+            puzzle["generation_source"] = "builtin"
+        logger.info(
+            "Built-in puzzle set ready: theme=%s difficulty=%s count=%d source=builtin",
+            theme, difficulty, count,
+        )
+        return validated
+
     service_started = time.perf_counter()
     lock_requested = time.perf_counter()
     lock_wait_seconds = 0.0
@@ -467,5 +485,6 @@ async def generate_puzzles(theme: str, difficulty: str, count: int):
     for puzzle in selected:
         puzzle["theme"] = theme
         puzzle["difficulty"] = difficulty
+        puzzle["generation_source"] = "ai"
     logger.info("Generated exact puzzle count successfully: %d", count)
     return selected

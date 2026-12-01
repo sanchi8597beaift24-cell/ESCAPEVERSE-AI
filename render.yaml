@@ -13,18 +13,10 @@ services:
       - key: ENVIRONMENT
         value: production
       - key: AI_PROVIDER
-        value: cloudflare
-      - key: AI_TIMEOUT_SECONDS
-        value: "120"
-      - key: CLOUDFLARE_AI_MODEL
-        value: "@cf/meta/llama-3.1-8b-instruct-fast"
+        value: builtin
       - key: MONGODB_DATABASE
         value: enigmaquest_ai
       - key: MONGODB_URL
-        sync: false
-      - key: CLOUDFLARE_ACCOUNT_ID
-        sync: false
-      - key: CLOUDFLARE_API_TOKEN
         sync: false
       - key: SECRET_KEY
         generateValue: true
@@ -48,8 +40,6 @@ services:
           type: web
           name: enigmaquest-ai-api
           envVarKey: RENDER_EXTERNAL_URL
-      - key: VITE_AI_MODEL_LABEL
-        value: "Cloudflare Workers AI (Llama 3.1 8B)"
     routes:
       - type: rewrite
         source: /*

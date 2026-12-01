@@ -213,7 +213,7 @@ async def create_game(request: GameRequest, user=Depends(current_user)):
 
     if len(puzzles) != request.count:
         logger.error("Generator contract violated: received %d/%d puzzles", len(puzzles), request.count)
-        raise HTTPException(status_code=502, detail="AI generation returned an incomplete puzzle set. Please retry.")
+        raise HTTPException(status_code=502, detail="Puzzle generation returned an incomplete set. Please retry.")
 
     timer_minutes = {"Easy": 5, "Medium": 10, "Hard": 15}[request.difficulty]
     now = datetime.now(timezone.utc)
@@ -223,7 +223,8 @@ async def create_game(request: GameRequest, user=Depends(current_user)):
         "puzzles": [
             {**item, "correct_answer": item["answer"]}
             for item in puzzles
-        ], "status": "active", "score": 0,
+        ], "generation_source": puzzles[0].get("generation_source", "ai"),
+        "status": "active", "score": 0,
         "puzzles_solved": 0, "created_at": now,
     }
     try:
@@ -252,6 +253,7 @@ async def create_game(request: GameRequest, user=Depends(current_user)):
     response = {
         "success": True, "game_id": str(result.inserted_id),
         "theme": request.theme.strip(), "difficulty": request.difficulty,
+        "generation_source": puzzles[0].get("generation_source", "ai"),
         "total_puzzles": len(puzzles), "timer_minutes": timer_minutes,
         "puzzles": [{"title": item["title"], "question": item["question"], "hint": item["hint"]} for item in puzzles],
     }

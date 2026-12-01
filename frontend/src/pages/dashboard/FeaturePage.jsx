@@ -4,7 +4,7 @@ import { Brain, History, Trophy, ChartNoAxesColumn, UserRound, Settings, ArrowRi
 import { getHistory, getLeaderboard, getProfile, getPuzzleHint, savePreferences } from '../../services/gameService'
 
 const titles = {
-  'ai-assistant': ['AI Hint Assistant', 'Get a clue for the current puzzle without exposing its answer.'],
+  'ai-assistant': ['Puzzle Hint Assistant', 'Get a clue for the current puzzle without exposing its answer.'],
   history: ['Game History', 'Your saved game results and performance.'],
   achievements: ['Achievements', 'Milestones earned from your actual game activity.'],
   leaderboard: ['Leaderboard', 'Ranked by saved completed-game scores.'],

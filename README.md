@@ -1,6 +1,6 @@
 # EnigmaQuest AI
 
-An existing React/Vite frontend with a FastAPI backend, MongoDB persistence, and AI puzzle generation through local Ollama or a separately configured hosted provider.
+An existing React/Vite frontend with a FastAPI backend, MongoDB persistence, local Ollama puzzle generation, and a built-in puzzle mode for free hosted deployments.
 
 ## Run locally on Windows PowerShell
 
@@ -54,26 +54,24 @@ $env:SECRET_KEY = "use-a-long-private-random-value"
 $env:CORS_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173"
 ```
 
-For a deployed backend, set `ENVIRONMENT=production`, create a private `SECRET_KEY`, configure a protected MongoDB connection, and list the exact frontend origin in `CORS_ORIGINS`. Frontend deployments can set `VITE_API_URL` at build time; see [frontend/.env.example](frontend/.env.example).
+For a deployed backend, set `ENVIRONMENT=production`, use a protected MongoDB connection, and list the exact frontend origin in `CORS_ORIGINS`. Frontend deployments can set `VITE_API_URL` at build time; see [frontend/.env.example](frontend/.env.example).
 
 ## Render free deployment
 
-The root [render.yaml](render.yaml) defines a Render Static Site and a Free Python Web Service on `main`. It intentionally disables automatic deploys; deploy from Render after reviewing the changes. A parent or guardian should own and manage the Render, Atlas, and AI-provider accounts and review the providers' current terms before deployment. Cloudflare states that its websites and services are not intended for people under 18, so do not register for or operate its account yourself. Workers AI currently documents 10,000 free neurons per day; usage above that limit fails on the free plan. The API token and account ID are entered into Render as secrets and are not stored in this repository.
+The root [render.yaml](render.yaml) defines a Free Render Python Web Service and a Render Static Site on `main`. Production uses a built-in, validated math and sequence puzzle set, so it needs no hosted AI account or API key. Every game is labeled **Built-in puzzle set** in the interface and in its saved game record. Local development still uses Ollama and `llama3.2:3b` by default. Have a parent or guardian manage hosting/database accounts if the service terms require an adult account holder.
 
-In Render, choose **New → Blueprint** and connect `sanchi8597beaift24-cell/ESCAPEVERSE-AI`, branch `main`, with `render.yaml` at the repository root. When prompted, set:
+In Render, choose **New → Blueprint** and connect `sanchi8597beaift24-cell/ESCAPEVERSE-AI`, branch `main`, with `render.yaml` at the repository root. The only value you must enter is:
 
 | Render variable | Value |
 | --- | --- |
-| `MONGODB_URL` | Atlas application's `mongodb+srv://...` connection string; use a database user limited to this app's database |
-| `CLOUDFLARE_ACCOUNT_ID` | Account ID for the Workers AI account |
-| `CLOUDFLARE_API_TOKEN` | A private token with the minimum Workers AI inference permission |
+| `MONGODB_URL` | MongoDB Atlas connection string (`mongodb+srv://...`) for this app's database user |
 
-Render generates `SECRET_KEY`. The non-secret deployment configuration is declared in `render.yaml`: `AI_PROVIDER=cloudflare`, model `@cf/meta/llama-3.1-8b-instruct-fast`, and `MONGODB_DATABASE=enigmaquest_ai`. Render's generated public URLs are passed to the frontend build as `VITE_API_URL` and to the API as `CORS_ORIGINS`, so the frontend and CORS configuration follow the actual service URLs. The expected URLs from the service names are `https://enigmaquest-ai.onrender.com` and `https://enigmaquest-ai-api.onrender.com`; confirm the assigned URLs in Render after Blueprint creation. The static site build command is `npm ci && npm run build` (publish directory `dist`). The backend build command is `pip install -r requirements.txt`; its start command is `uvicorn main:app --host 0.0.0.0 --port $PORT`. Render's backend health-check URL is the API's assigned public URL plus `/healthz`; `/api/health` reports database and AI-provider status.
+Render generates `SECRET_KEY`; no other secret or AI-provider credential is required. `render.yaml` sets `AI_PROVIDER=builtin` and `MONGODB_DATABASE=enigmaquest_ai`. Render supplies the backend URL to the frontend as `VITE_API_URL` and supplies the frontend origin to the backend as `CORS_ORIGINS`. The expected URLs are `https://enigmaquest-ai.onrender.com` and `https://enigmaquest-ai-api.onrender.com`; confirm Render's assigned URLs after Blueprint creation. The frontend build command is `npm ci && npm run build` (publish directory `dist`). The backend build command is `pip install -r requirements.txt`; the start command is `uvicorn main:app --host 0.0.0.0 --port $PORT`. Render's backend health check uses `/healthz`; `/api/health` also reports database and puzzle-provider status.
 
-For Atlas network access, Render Free does not provide a fixed outbound IP allowlist. Atlas may therefore need an internet-accessible IP rule; if you use `0.0.0.0/0`, use a strong unique database password and a database user restricted to this app's database. Do not expose an Atlas credential in frontend variables. Local development still defaults to `AI_PROVIDER=ollama` and the existing `OLLAMA_HOST` / `OLLAMA_MODEL` values. The frontend's `VITE_API_URL` remains localhost by default.
+In Atlas, create a database user restricted to this app's database. Add the backend service's shared outbound CIDR ranges (shown in its Render **Connect → Outbound** panel) to Atlas **Network Access**. Render Free does not provide a dedicated static outbound IP; if you choose the simpler `0.0.0.0/0` rule, use a strong unique database password and restrict the database user's role. Never put the connection string in frontend settings. Local development remains `AI_PROVIDER=ollama`, `OLLAMA_HOST=http://127.0.0.1:11434`, and `OLLAMA_MODEL=llama3.2:3b` unless you explicitly change those values. The frontend's `VITE_API_URL` remains localhost by default.
 
 ### Free-tier limits
 
-Render [describes Free web services as testing/hobby use](https://render.com/docs/free); they may spin down after 15 minutes idle (with roughly a one-minute cold start), use ephemeral local filesystems, and can be suspended when monthly usage allowances are exhausted. [Atlas Free clusters](https://www.mongodb.com/docs/atlas/reference/free-shared-limitations/) have 0.5 GB storage and operational limits. [Workers AI](https://developers.cloudflare.com/workers-ai/platform/pricing/) free usage is limited to the documented daily neuron allocation, and its standard inference data handling is described [here](https://developers.cloudflare.com/workers-ai/platform/data-usage/). These tiers suit a zero-cost demo, but they do not provide production-grade uptime or capacity guarantees.
+Render [Free web services](https://render.com/docs/free) may spin down after 15 minutes of inactivity and have monthly usage limits. [Atlas Free clusters](https://www.mongodb.com/docs/atlas/reference/free-shared-limitations/) have 0.5 GB storage and operational limits. The built-in production puzzle set avoids a paid or credentialed AI dependency; local development continues using Ollama.
 
-The generator creates AI puzzles in batches, limits retries, serializes generation requests, and rejects incomplete results rather than padding a game with sample puzzles. Cloud AI inference and Render deployment must be verified after deployment; this repository has not been connected to a Render, Atlas, or hosted AI account.
+When `AI_PROVIDER=builtin`, the backend supplies self-contained arithmetic and sequence puzzles from built-in templates and reports `generation_source=builtin`. This mode keeps the exact requested count and runs the same puzzle validation before saving a game. With the default `AI_PROVIDER=ollama`, local development continues to use the AI batch generator, validator, and replacement loop. Render deployment must still be connected to your Atlas database and verified after you create it.

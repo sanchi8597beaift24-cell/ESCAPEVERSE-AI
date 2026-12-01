@@ -177,6 +177,7 @@ function Gameplay() {
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-4"><div><p className="text-xs font-semibold tracking-[0.25em] text-[#a28756]">YOUR ADVENTURE</p><h1 className="mt-3 font-serif text-4xl">Escape Room</h1><p className="mt-2 text-sm text-[#85837a]">{gameData.theme}</p></div><button onClick={exitGame} className="flex items-center gap-2 text-sm text-[#92784e]"><ArrowLeft size={16} /> Exit Game</button></div>
+      <p className="mt-3 inline-flex rounded-full bg-[#f6f1e7] px-3 py-1 text-xs font-medium text-[#786746]">{gameData.generation_source === 'builtin' ? 'Built-in puzzle set' : 'AI-generated puzzle set'}</p>
       <div className="mt-8 grid gap-5 lg:grid-cols-[1fr_280px]"><section className="rounded-2xl border border-[#e9e5dc] bg-white p-7 sm:p-10">
         <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-2 text-xs font-semibold tracking-wider text-[#a28756]"><LockKeyhole size={16} /> PUZZLE {String(currentIndex + 1).padStart(2, '0')}</div><span className="rounded-full bg-[#f6f1e7] px-4 py-2 text-xs font-semibold text-[#92784e]">{gameData.difficulty}</span></div>
         <div className="mt-6 flex items-center justify-between"><p className="text-sm text-[#85837a]">Puzzle {currentIndex + 1} of {puzzles.length}</p><p className="text-sm font-semibold text-[#92784e]">{progress}% solved</p></div>

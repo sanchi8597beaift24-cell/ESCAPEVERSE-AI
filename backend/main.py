@@ -6,7 +6,6 @@ import time
 from datetime import datetime, timezone, timedelta
 from typing import Literal
 
-import ollama
 from bson import ObjectId
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -22,10 +21,9 @@ from database import (
     user_collection,
 )
 from services.puzzle_generator import (
-    MODEL_NAME,
-    OLLAMA_TIMEOUT_SECONDS,
     generate_puzzles,
 )
+from services.ai_provider import AI_PROVIDER, MODEL_NAME, provider_health
 from services.answer_checker import answer_match_details, deterministic_answer, numeric_value
 
 logger = logging.getLogger("enigmaquest.api")
@@ -60,12 +58,6 @@ if os.getenv("ENVIRONMENT", "development").lower() == "production" and SECRET_KE
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60
 bearer = HTTPBearer(auto_error=False)
-ollama_client = ollama.AsyncClient(
-    host=os.getenv("OLLAMA_HOST", "http://127.0.0.1:11434"),
-    timeout=min(OLLAMA_TIMEOUT_SECONDS, 5),
-)
-
-
 class SignupRequest(BaseModel):
     name: str = Field(min_length=2, max_length=80)
     email: str = Field(min_length=5, max_length=120)
@@ -130,22 +122,23 @@ async def home():
     return {"message": "Welcome to EnigmaQuestAI!", "status": "Backend is running"}
 
 
+@app.get("/healthz")
+async def render_health_check():
+    """Lightweight process check for Render; external dependencies are checked separately."""
+    return {"status": "ok"}
+
+
 @app.get("/api/health")
 async def health_check():
-    async def check_ollama():
-        try:
-            result = await asyncio.wait_for(ollama_client.list(), timeout=4)
-            models = [model.model for model in result.models]
-            return {"status": "connected", "models": models, "configured_model": MODEL_NAME}
-        except Exception:
-            return {"status": "disconnected", "models": [], "configured_model": MODEL_NAME}
-
-    ollama_status, mongo_status = await asyncio.gather(check_ollama(), check_database_connection())
+    ai_status, mongo_status = await asyncio.gather(provider_health(), check_database_connection())
     return {
         "backend": "online",
-        "ollama": ollama_status["status"],
-        "models": ollama_status["models"],
-        "configured_model": ollama_status["configured_model"],
+        "ai_provider": AI_PROVIDER,
+        "ai_status": ai_status["status"],
+        # Keep the original fields for clients that already consume this endpoint.
+        "ollama": ai_status["status"] if AI_PROVIDER == "ollama" else "not_used",
+        "models": ai_status["models"],
+        "configured_model": MODEL_NAME,
         "mongodb": "connected" if mongo_status else "disconnected",
     }
 
@@ -210,13 +203,13 @@ async def create_game(request: GameRequest, user=Depends(current_user)):
     try:
         puzzles = await generate_puzzles(request.theme, request.difficulty, request.count)
     except TimeoutError as error:
-        raise HTTPException(status_code=504, detail="Puzzle generation took too long. Check that Ollama is running, then try again.") from error
+        raise HTTPException(status_code=504, detail="Puzzle generation took too long. Check the configured AI provider, then try again.") from error
     except RuntimeError as error:
         logger.warning("Game generation rejected: %s", error)
         raise HTTPException(status_code=502, detail=str(error)) from error
     except Exception as error:
         logger.exception("Unexpected game generation failure")
-        raise HTTPException(status_code=503, detail="The AI puzzle service is unavailable. Check Ollama and try again.") from error
+        raise HTTPException(status_code=503, detail="The AI puzzle service is unavailable. Check the configured AI provider and try again.") from error
 
     if len(puzzles) != request.count:
         logger.error("Generator contract violated: received %d/%d puzzles", len(puzzles), request.count)

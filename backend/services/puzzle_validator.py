@@ -2,18 +2,10 @@
 
 import json
 import logging
-import os
 import time
+from services.ai_provider import AI_PROVIDER, MODEL_NAME, chat_completion
 
-import httpx
-import ollama
-
-MODEL_NAME = os.getenv("OLLAMA_MODEL", "llama3.2:3b")
 logger = logging.getLogger("enigmaquest.puzzle_review")
-_client = ollama.AsyncClient(
-    host=os.getenv("OLLAMA_HOST", "http://127.0.0.1:11434"),
-    timeout=httpx.Timeout(float(os.getenv("PUZZLE_REVIEW_TIMEOUT_SECONDS", "20")), connect=5),
-)
 
 
 async def verify_puzzle_batch(puzzles):
@@ -45,8 +37,7 @@ async def verify_puzzle_batch(puzzles):
     prompt = f"""Review each puzzle independently for missing information, ambiguous answers, unsupported hints, and whether its explanation supports the supplied answer. Do not assume images, tables, records, or facts that are not in the question. For math, calculate the answer yourself. Mark invalid if any necessary clue is missing or more than one reasonable answer exists. Keep array order and return one verdict for each input puzzle.
 Puzzles: {content}"""
     started = time.perf_counter()
-    response = await _client.chat(
-        model=MODEL_NAME,
+    response = await chat_completion(
         messages=[
             {"role": "system", "content": "You are a strict puzzle quality reviewer. Judge only the supplied puzzle text."},
             {"role": "user", "content": prompt},
@@ -64,8 +55,10 @@ Puzzles: {content}"""
     prompt_duration = getattr(response, "prompt_eval_duration", 0) / 1_000_000_000
     generation_duration = getattr(response, "eval_duration", 0) / 1_000_000_000
     logger.info(
-        "Ollama review timing wall=%.3fs server_total=%.3fs model_load=%.3fs "
+        "AI review timing provider=%s model=%s wall=%.3fs server_total=%.3fs model_load=%.3fs "
         "prompt_eval=%.3fs generation=%.3fs prompt_tokens=%s output_tokens=%s puzzles=%d rejected=%d",
+        AI_PROVIDER,
+        MODEL_NAME,
         time.perf_counter() - started,
         total_duration,
         getattr(response, "load_duration", 0) / 1_000_000_000,

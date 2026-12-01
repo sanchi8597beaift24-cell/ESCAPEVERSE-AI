@@ -5,26 +5,18 @@ import os
 import re
 import time
 
-import httpx
-import ollama
-
 from database import puzzle_collection
 from services.answer_checker import SIMPLE_SUM, deterministic_answer, numeric_value
+from services.ai_provider import AI_PROVIDER, AI_TIMEOUT_SECONDS, MODEL_NAME, chat_completion
 from services.puzzle_uniqueness import filter_duplicate_puzzles
 from services.puzzle_validator import verify_puzzle_batch
 
-MODEL_NAME = os.getenv("OLLAMA_MODEL", "llama3.2:3b")
-OLLAMA_TIMEOUT_SECONDS = float(os.getenv("OLLAMA_TIMEOUT_SECONDS", "120"))
-OLLAMA_CONNECT_TIMEOUT_SECONDS = float(os.getenv("OLLAMA_CONNECT_TIMEOUT_SECONDS", "5"))
+OLLAMA_TIMEOUT_SECONDS = AI_TIMEOUT_SECONDS
 GENERATION_TIMEOUT_SECONDS = float(os.getenv("GENERATION_TIMEOUT_SECONDS", "360"))
 MAX_ATTEMPTS = 2
 BATCH_SIZE = 5
 _generation_lock = asyncio.Lock()
 logger = logging.getLogger("enigmaquest.puzzle_generation")
-_ollama = ollama.AsyncClient(
-    host=os.getenv("OLLAMA_HOST", "http://127.0.0.1:11434"),
-    timeout=httpx.Timeout(OLLAMA_TIMEOUT_SECONDS, connect=OLLAMA_CONNECT_TIMEOUT_SECONDS),
-)
 
 DIFFICULTY_GUIDE = {
     "Easy": "Use direct clues, single-step arithmetic, and familiar logic.",
@@ -126,10 +118,9 @@ Mix riddles, logic and maths. Each must be self-contained with one definite answ
 Avoid repeating these recent questions: {json.dumps([q[:160] for q in excluded_questions[-5:]], ensure_ascii=False)}
 Return only JSON: {{"puzzles":[{{"title":"...","question":"...","answer":"...","hint":"...","explanation":"..."}}]}}"""
 
-    logger.info("Ollama generation started: model=%s theme=%s difficulty=%s count=%d", MODEL_NAME, theme, difficulty, count)
+    logger.info("AI generation started: provider=%s model=%s theme=%s difficulty=%s count=%d", AI_PROVIDER, MODEL_NAME, theme, difficulty, count)
     started = time.monotonic()
-    response = await _ollama.chat(
-        model=MODEL_NAME,
+    response = await chat_completion(
         messages=[
             {"role": "system", "content": "Return only the requested JSON. Keep every field concise and complete."},
             {"role": "user", "content": prompt},
@@ -144,7 +135,7 @@ Return only JSON: {{"puzzles":[{{"title":"...","question":"...","answer":"...","
     prompt_tokens = getattr(response, "prompt_eval_count", None)
     server_seconds = getattr(response, "total_duration", 0) / 1_000_000_000
     logger.info(
-        "Stage timing: ollama_request=%.3fs server_total=%.3fs client_overhead=%.3fs "
+        "Stage timing: ai_provider_request=%.3fs server_total=%.3fs client_overhead=%.3fs "
         "model_load=%.3fs prompt_eval=%.3fs generation=%.3fs prompt_tokens=%s output_tokens=%s",
         elapsed,
         server_seconds,
@@ -155,7 +146,7 @@ Return only JSON: {{"puzzles":[{{"title":"...","question":"...","answer":"...","
         prompt_tokens,
         metrics,
     )
-    logger.info("Ollama response parsed from %d characters", len(content))
+    logger.info("AI response parsed from %d characters", len(content))
     parse_started = time.perf_counter()
     data = json.loads(content)
     puzzles = data.get("puzzles", [])
@@ -332,13 +323,13 @@ async def generate_puzzles(theme: str, difficulty: str, count: int):
     lock_requested = time.perf_counter()
     lock_wait_seconds = 0.0
     history_seconds = 0.0
-    ollama_wall_seconds = 0.0
+    ai_wall_seconds = 0.0
     validation_seconds = 0.0
     review_seconds = 0.0
     duplicate_seconds = 0.0
     review_calls = 0
-    # Ollama inference is memory/CPU intensive; serialize generations so concurrent
-    # requests cannot queue several full generations on a 16 GB machine.
+    # Local Ollama inference is memory/CPU intensive; serialize generations so
+    # replacements cannot create an unbounded request queue for either provider.
     async with _generation_lock:
         lock_wait_seconds = time.perf_counter() - lock_requested
         deadline = time.monotonic() + GENERATION_TIMEOUT_SECONDS
@@ -366,14 +357,14 @@ async def generate_puzzles(theme: str, difficulty: str, count: int):
             calls += 1
             candidates = []
             try:
-                ollama_started = time.perf_counter()
+                ai_started = time.perf_counter()
                 try:
                     raw = await asyncio.wait_for(
                         generate_ai_batch(theme, difficulty, batch_count, excluded),
                         timeout=min(OLLAMA_TIMEOUT_SECONDS + 5, remaining_time),
                     )
                 finally:
-                    ollama_wall_seconds += time.perf_counter() - ollama_started
+                    ai_wall_seconds += time.perf_counter() - ai_started
                 validation_started = time.perf_counter()
                 rejected_count = 0
                 for index, item in enumerate(raw, start=1):
@@ -424,9 +415,9 @@ async def generate_puzzles(theme: str, difficulty: str, count: int):
             except asyncio.TimeoutError as error:
                 last_error = error
                 empty_attempts += 1
-                logger.warning("Ollama batch timed out; request %d/%d", calls, max_calls)
+                logger.warning("AI batch timed out; request %d/%d", calls, max_calls)
                 if time.monotonic() >= deadline:
-                    raise RuntimeError("AI puzzle generation exceeded its time limit. Check Ollama and retry.") from error
+                    raise RuntimeError("AI puzzle generation exceeded its time limit. Check the configured AI provider and retry.") from error
                 if empty_attempts >= MAX_ATTEMPTS:
                     break
                 continue
@@ -457,7 +448,7 @@ async def generate_puzzles(theme: str, difficulty: str, count: int):
         lock_wait_seconds,
         history_seconds,
         calls,
-        ollama_wall_seconds,
+        ai_wall_seconds,
         review_calls,
         review_seconds,
         validation_seconds,
@@ -467,11 +458,11 @@ async def generate_puzzles(theme: str, difficulty: str, count: int):
         count,
     )
     if len(selected) != count:
-        logger.error("Generation ended with %d/%d valid puzzles after %d Ollama calls", len(selected), count, calls)
+        logger.error("Generation ended with %d/%d valid puzzles after %d AI calls", len(selected), count, calls)
         cause = f" Last error: {type(last_error).__name__}: {last_error}" if last_error else ""
         raise RuntimeError(
             f"The AI produced {len(selected)} of {count} valid puzzles. "
-            f"No incomplete game was saved. Check Ollama and retry.{cause}"
+            f"No incomplete game was saved. Check the configured AI provider and retry.{cause}"
         )
     for puzzle in selected:
         puzzle["theme"] = theme

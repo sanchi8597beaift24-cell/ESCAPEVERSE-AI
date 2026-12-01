@@ -249,7 +249,7 @@ function NewGame() {
         </button>
 
         <p className="mt-3 text-center text-xs text-[#85837a]">
-          Powered by {import.meta.env.VITE_OLLAMA_MODEL || 'Llama 3.2'} · incomplete puzzle sets are rejected
+          Powered by {import.meta.env.VITE_AI_MODEL_LABEL || 'Llama 3.2'} · incomplete puzzle sets are rejected
         </p>
 
       </div>
